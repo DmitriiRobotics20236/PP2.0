@@ -1,64 +1,43 @@
 package org.firstinspires.ftc.teamcode.pedro.Turels;
 
-import com.qualcomm.robotcore.hardware.Gamepad;
-import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
-import org.firstinspires.ftc.robotcore.external.Telemetry;
-import org.firstinspires.ftc.teamcode.pedro.TeleOp.Koleska;
+import org.firstinspires.ftc.teamcode.pedroPathing.follower.Follower;
+import org.firstinspires.ftc.teamcode.pedroPathing.localization.Pose;
 
-public class TurretTeleOp {
+@TeleOp(name = "Turret TeleOp")
+public class TurretTeleOp extends OpMode {
 
-    private final Koleska koleska;
-    private final TURRET turret;
+    private Follower follower;
+    private TURRET turret;
 
-    private boolean manualCenter = false;
+    private boolean previousY = false;
 
-    private boolean previousButtonState = false;
+    @Override
+    public void init() {
 
-    public TurretTeleOp(
-            Koleska koleska,
-            HardwareMap hardwareMap
-    ) {
+        follower = new Follower(hardwareMap);
 
-        this.koleska = koleska;
+        turret = new TURRET(hardwareMap);
 
-        this.turret = new TURRET(hardwareMap);
+        // Установи здесь свою стартовую позу
+        follower.setStartingPose(new Pose(13, 92, Math.toRadians(90)));
     }
 
-    public void update(
-            Telemetry telemetry,
-            Gamepad gamepad
-    ) {
+    @Override
+    public void loop() {
 
-        // Центральная кнопка GUIDE
-        boolean currentButtonState = gamepad.y;
+        follower.update();
 
-        // Переключение при новом нажатии
-        if (currentButtonState && !previousButtonState) {
+        boolean currentY = gamepad1.y;
 
-            manualCenter = !manualCenter;
+        if (currentY && !previousY) {
+            turret.toggleCenter();
         }
 
-        previousButtonState = currentButtonState;
+        previousY = currentY;
 
-        // Обновление турели
-        turret.update(
-                koleska.getPose(),
-                manualCenter
-        );
-
-        // Телеметрия турели
-        turret.telemetry(telemetry);
-
-        telemetry.addData(
-                "Turret Mode",
-                manualCenter ? "MANUAL CENTER" : "AUTO"
-        );
-    }
-
-    // Остановка турели
-    public void stop() {
-
-        turret.stop();
+        turret.update(follower.getPose());
     }
 }

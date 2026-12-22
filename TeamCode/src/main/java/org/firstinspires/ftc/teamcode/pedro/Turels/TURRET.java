@@ -1,119 +1,110 @@
 package org.firstinspires.ftc.teamcode.pedro.Turels;
 
-import com.bylazar.telemetry.PanelsTelemetry;
-import com.bylazar.telemetry.TelemetryManager;
-import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.ServoImplEx;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.pedroPathing.localization.Pose;
+
+import java.util.Arrays;
 
 public class TURRET {
 
-    private final Servo servo1;
-    private final Servo servo2;
+    private final SoftServo servo;
 
-    private final TelemetryManager panelsTelemetry =
-            PanelsTelemetry.INSTANCE.getTelemetry();
-
-    private final ElapsedTime panelsTimer = new ElapsedTime();
-
-    private static final double PANELS_INTERVAL = 0.2;
-
-    private double robotX;
-    private double robotY;
-    private double rawHeading;
-    private double robotHeading;
-
-    private double fieldBearing;
-    private double relativeAngle;
-    private double correctedAngle;
-
-    private double targetAngle;
-    private double targetPosition;
-
-    private double distanceToTarget1;
-    private double distanceToTarget2;
+    private double targetAngle = 0;
+    private double currentAngle = 0;
 
     private int selectedTarget = 1;
-
     private boolean manualCenter = false;
 
     public TURRET(HardwareMap hardwareMap) {
 
-        servo1 = hardwareMap.get(
-                Servo.class,
-                TurretConfig.SERVO_1
+        TrapezoidProfile profile = new TrapezoidProfile(
+                TurretConfig.MAX_VEL * TurretConfig.GEAR_RATIO
+                        / TurretConfig.SERVO_RANGE,
+                TurretConfig.MAX_ACC * TurretConfig.GEAR_RATIO
+                        / TurretConfig.SERVO_RANGE
         );
 
-        servo2 = hardwareMap.get(
-                Servo.class,
+        servo = new SoftServo(
+                hardwareMap,
+                profile,
+                TurretConfig.CENTER_POSITION,
+                TurretConfig.SERVO_1,
                 TurretConfig.SERVO_2
         );
 
-        servo1.setDirection(Servo.Direction.FORWARD);
-        servo2.setDirection(Servo.Direction.FORWARD);
+        CachingServo[] servos = servo.get();
 
-        center();
+        servos[0].setPwm(
+                TurretConfig.PWM_MIN,
+                TurretConfig.PWM_MAX
+        );
+
+        servos[1].setPwm(
+                TurretConfig.PWM_MIN,
+                TurretConfig.PWM_MAX
+        );
+
+        servos[0].setThreshold(TurretConfig.WRITE_THRESHOLD);
+        servos[1].setThreshold(TurretConfig.WRITE_THRESHOLD);
+
+        if (TurretConfig.SERVO_1_REVERSED) {
+            servos[0].setDirection(Servo.Direction.REVERSE);
+        }
+
+        if (TurretConfig.SERVO_2_REVERSED) {
+            servos[1].setDirection(Servo.Direction.REVERSE);
+        }
     }
 
-    public void update(Pose robotPose, boolean manualCenter) {
+    // Переключение центрального положения
+    public void toggleCenter() {
+        manualCenter = !manualCenter;
 
-        this.manualCenter = manualCenter;
-
-        // Ручная фиксация
         if (manualCenter) {
-
             targetAngle = 0;
+            servo.setTarget(TurretConfig.MANUAL_CENTER_POSITION);
+        }
+    }
 
-            targetPosition = limitServoPosition(
-                    TurretConfig.MANUAL_CENTER_POSITION
-            );
+    public void update(Pose pose) {
 
-            applyServoPosition(targetPosition);
-
+        if (manualCenter) {
+            servo.setTarget(TurretConfig.MANUAL_CENTER_POSITION);
+            servo.write();
             return;
         }
 
-        // Координаты робота
-        robotX = robotPose.x();
-        robotY = robotPose.y();
+        double x = pose.getX();
+        double y = pose.getY();
 
-        rawHeading = robotPose.heading();
-        robotHeading = Math.toDegrees(rawHeading);
-
-        // Расстояние до первой цели
-        distanceToTarget1 = Math.hypot(
-                TurretConfig.TARGET_1_X - robotX,
-                TurretConfig.TARGET_1_Y - robotY
+        double distance1 = distance(
+                x, y,
+                TurretConfig.TARGET_1_X,
+                TurretConfig.TARGET_1_Y
         );
 
-        // Расстояние до второй цели
-        distanceToTarget2 = Math.hypot(
-                TurretConfig.TARGET_2_X - robotX,
-                TurretConfig.TARGET_2_Y - robotY
+        double distance2 = distance(
+                x, y,
+                TurretConfig.TARGET_2_X,
+                TurretConfig.TARGET_2_Y
         );
 
         // Выбор ближайшей цели с гистерезисом
         if (selectedTarget == 1) {
-
-            if (distanceToTarget2 + TurretConfig.SWITCH_MARGIN
-                    < distanceToTarget1) {
-
+            if (distance2 + TurretConfig.SWITCH_MARGIN < distance1) {
                 selectedTarget = 2;
             }
-
         } else {
-
-            if (distanceToTarget1 + TurretConfig.SWITCH_MARGIN
-                    < distanceToTarget2) {
-
+            if (distance1 + TurretConfig.SWITCH_MARGIN < distance2) {
                 selectedTarget = 1;
             }
         }
 
-        // Координаты выбранной цели
         double targetX = selectedTarget == 1
                 ? TurretConfig.TARGET_1_X
                 : TurretConfig.TARGET_2_X;
@@ -122,169 +113,244 @@ public class TURRET {
                 ? TurretConfig.TARGET_1_Y
                 : TurretConfig.TARGET_2_Y;
 
-        // Направление на цель
-        fieldBearing = Math.toDegrees(
-                Math.atan2(
-                        targetY - robotY,
-                        targetX - robotX
-                )
+        double dx = targetX - x;
+        double dy = targetY - y;
+
+        double targetHeading = Math.toDegrees(
+                Math.atan2(dy, dx)
         );
 
-        // Угол относительно робота
-        relativeAngle = wrapAngle(
-                fieldBearing - robotHeading
-        );
+        double robotHeading = Math.toDegrees(pose.getHeading());
 
-        // Коррекция угла
-        correctedAngle =
-                (relativeAngle - TurretConfig.ANGLE_OFFSET)
-                        * TurretConfig.ANGLE_SIGN;
+        targetAngle = normalizeAngle(
+                targetHeading
+                        - robotHeading
+                        + TurretConfig.ANGLE_OFFSET
+        ) * TurretConfig.ANGLE_SIGN;
 
-        // Ограничение угла турели
         targetAngle = clamp(
-                correctedAngle,
+                targetAngle,
                 TurretConfig.MIN_ANGLE,
                 TurretConfig.MAX_ANGLE
         );
 
-        // Перевод угла в позицию сервоприводов
-        double requestedPosition =
+        currentAngle = targetAngle;
+
+        servo.setTarget(toPosition(targetAngle));
+        servo.write();
+    }
+
+    private double toPosition(double angle) {
+
+        double servoAngle =
+                angle * TurretConfig.GEAR_RATIO;
+
+        double position =
                 TurretConfig.CENTER_POSITION
-                        + targetAngle / 270.0;
+                        - servoAngle / TurretConfig.SERVO_RANGE;
 
-        // Ограничение позиции сервоприводов
-        targetPosition = limitServoPosition(
-                requestedPosition
-        );
-
-        // Отправка команды обоим сервоприводам
-        applyServoPosition(targetPosition);
+        return clamp(position, 0, 1);
     }
 
-    // Отправка одинаковой команды двум сервоприводам
-    private void applyServoPosition(double position) {
-
-        servo1.setPosition(position);
-        servo2.setPosition(position);
+    private double distance(
+            double x1, double y1,
+            double x2, double y2
+    ) {
+        return Math.hypot(x2 - x1, y2 - y1);
     }
 
-    // Ограничение позиции сервоприводов
-    private double limitServoPosition(double position) {
-
-        double min = Math.min(
-                TurretConfig.SERVO_MIN_POSITION,
-                TurretConfig.SERVO_MAX_POSITION
-        );
-
-        double max = Math.max(
-                TurretConfig.SERVO_MIN_POSITION,
-                TurretConfig.SERVO_MAX_POSITION
-        );
-
-        return clamp(position, min, max);
-    }
-
-    // Нормализация угла
-    private double wrapAngle(double angle) {
-
-        while (angle > 180) {
-            angle -= 360;
-        }
-
-        while (angle <= -180) {
-            angle += 360;
-        }
-
+    private double normalizeAngle(double angle) {
+        while (angle > 180) angle -= 360;
+        while (angle < -180) angle += 360;
         return angle;
     }
 
-    // Ограничение значения
     private double clamp(double value, double min, double max) {
-
         return Math.max(min, Math.min(max, value));
     }
 
-    // Установка турели прямо
-    public void center() {
-
-        targetAngle = 0;
-
-        targetPosition = limitServoPosition(
-                TurretConfig.CENTER_POSITION
-        );
-
-        applyServoPosition(targetPosition);
+    public double getTargetAngle() {
+        return targetAngle;
     }
 
-    // Телеметрия
-    public void telemetry(Telemetry telemetry) {
-
-        telemetry.addData(
-                "Selected Target",
-                selectedTarget
-        );
-
-        telemetry.addData(
-                "Distance Target 1",
-                distanceToTarget1
-        );
-
-        telemetry.addData(
-                "Distance Target 2",
-                distanceToTarget2
-        );
-
-        telemetry.addData("Robot X", robotX);
-        telemetry.addData("Robot Y", robotY);
-
-        telemetry.addData("Robot Heading", robotHeading);
-
-        telemetry.addData("Field Bearing", fieldBearing);
-        telemetry.addData("Relative Angle", relativeAngle);
-        telemetry.addData("Corrected Angle", correctedAngle);
-
-        telemetry.addData("Final Angle", targetAngle);
-        telemetry.addData("Servo Position", targetPosition);
-
-        telemetry.addData(
-                "Servo Min Limit",
-                TurretConfig.SERVO_MIN_POSITION
-        );
-
-        telemetry.addData(
-                "Servo Max Limit",
-                TurretConfig.SERVO_MAX_POSITION
-        );
-
-        telemetry.addData("Manual Center", manualCenter);
-
-        // Panels Debug обновляется 5 раз в секунду
-//        if (panelsTimer.seconds() >= PANELS_INTERVAL) {
-//
-//            panelsTelemetry.debug(
-//                    "Selected Target: " + selectedTarget,
-//                    "Distance Target 1: " + distanceToTarget1,
-//                    "Distance Target 2: " + distanceToTarget2,
-//                    "Robot X: " + robotX,
-//                    "Robot Y: " + robotY,
-//                    "Raw Heading: " + rawHeading,
-//                    "Heading Degrees: " + robotHeading,
-//                    "Field Bearing: " + fieldBearing,
-//                    "Relative Angle: " + relativeAngle,
-//                    "Corrected Angle: " + correctedAngle,
-//                    "Final Angle: " + targetAngle,
-//                    "Servo Position: " + targetPosition,
-//                    "Manual Center: " + manualCenter
-//            );
-//
-//            panelsTelemetry.update(telemetry);
-//
-//            panelsTimer.reset();
+    public double getCurrentAngle() {
+        return currentAngle;
     }
 
-    // Остановка турели
-    public void stop() {
+    public int getSelectedTarget() {
+        return selectedTarget;
+    }
 
-        center();
+    public boolean isManualCenter() {
+        return manualCenter;
+    }
+
+    // =====================================================
+    // ВЛОЖЕННЫЕ ВСПОМОГАТЕЛЬНЫЕ КЛАССЫ
+    // =====================================================
+
+    public static class CachingServo {
+
+        private final ServoImplEx servo;
+        private double lastPosition = -1;
+        private double threshold = 0.002;
+
+        public CachingServo(HardwareMap map, String id) {
+            servo = map.get(ServoImplEx.class, id);
+        }
+
+        public void set(double position) {
+            position = Math.max(0, Math.min(1, position));
+
+            if (Math.abs(position - lastPosition) > threshold) {
+                lastPosition = position;
+                servo.setPosition(position);
+            }
+        }
+
+        public void setPwm(double minMicros, double maxMicros) {
+            servo.setPwmRange(
+                    new PwmControl.PwmRange(minMicros, maxMicros)
+            );
+            lastPosition = -1;
+        }
+
+        public void setThreshold(double threshold) {
+            this.threshold = threshold;
+        }
+
+        public void setDirection(Servo.Direction direction) {
+            servo.setDirection(direction);
+        }
+
+        public void disable() {
+            servo.setPwmDisable();
+        }
+
+        public void enable() {
+            servo.setPwmEnable();
+            lastPosition = -1;
+        }
+
+        public ServoImplEx get() {
+            return servo;
+        }
+    }
+
+    public static class SoftServo {
+
+        private final CachingServo[] servos;
+        private final ElapsedTime timer = new ElapsedTime();
+        private final MotionProfile profile;
+
+        private double target;
+
+        public SoftServo(
+                HardwareMap map,
+                MotionProfile profile,
+                double start,
+                String... ids
+        ) {
+            this.profile = profile;
+            this.target = start;
+
+            servos = new CachingServo[ids.length];
+
+            for (int i = 0; i < ids.length; i++) {
+                servos[i] = new CachingServo(map, ids[i]);
+            }
+
+            profile.reset(start);
+        }
+
+        public void setTarget(double target) {
+            this.target = Math.max(0, Math.min(1, target));
+        }
+
+        public void write() {
+            double dt = Math.min(timer.seconds(), 0.05);
+            timer.reset();
+
+            double position = profile.update(target, dt);
+
+            for (CachingServo servo : servos) {
+                servo.set(position);
+            }
+        }
+
+        public boolean atTarget(double tolerance) {
+            return profile.atTarget(target, tolerance);
+        }
+
+        public double getPosition() {
+            return profile.pos();
+        }
+
+        public CachingServo[] get() {
+            return servos;
+        }
+    }
+
+    public static abstract class MotionProfile {
+
+        protected double pos = 0;
+        protected double vel = 0;
+
+        public abstract double update(double target, double dt);
+
+        public void reset(double position) {
+            pos = position;
+            vel = 0;
+        }
+
+        public boolean atTarget(double target, double tolerance) {
+            return Math.abs(target - pos) <= tolerance
+                    && Math.abs(vel) < 0.001;
+        }
+
+        public double pos() {
+            return pos;
+        }
+    }
+
+    public static class TrapezoidProfile extends MotionProfile {
+
+        public double maxVel;
+        public double maxAcc;
+
+        public TrapezoidProfile(double maxVel, double maxAcc) {
+            this.maxVel = maxVel;
+            this.maxAcc = maxAcc;
+        }
+
+        @Override
+        public double update(double target, double dt) {
+
+            if (dt <= 0) return pos;
+
+            double error = target - pos;
+
+            double goalVelocity = Math.signum(error)
+                    * Math.min(
+                    maxVel,
+                    Math.sqrt(2 * maxAcc * Math.abs(error))
+            );
+
+            double maxChange = maxAcc * dt;
+
+            vel += Math.max(
+                    -maxChange,
+                    Math.min(maxChange, goalVelocity - vel)
+            );
+
+            pos += vel * dt;
+
+            if ((target - pos) * error <= 0) {
+                pos = target;
+                vel = 0;
+            }
+
+            return pos;
+        }
     }
 }
