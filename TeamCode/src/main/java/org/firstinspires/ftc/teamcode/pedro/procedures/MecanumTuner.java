@@ -87,7 +87,7 @@ class SpinMotor extends TuningOpMode<Void> {
     protected Void runTuningOpMode() {
         DcMotor motor = hardwareMap.dcMotor.get(name);
         waitForStart();
-        motor.setPower(0.5);
+        motor.setPower(1);
         while (opModeIsActive()) {
         }
         motor.setPower(0);
