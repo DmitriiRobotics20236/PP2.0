@@ -1,3 +1,4 @@
+
 package org.firstinspires.ftc.teamcode.pedro.TeleOp;
 
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
@@ -17,6 +18,9 @@ public class Osnova extends OpMode {
 
     private boolean sostFlower = false;
 
+    private boolean previousDpadUp = false;
+    private boolean previousDpadDown = false;
+
     @Override
     public void init() {
 
@@ -35,18 +39,32 @@ public class Osnova extends OpMode {
     @Override
     public void loop() {
 
-        // SHOOTER
         double target = gamepad1.right_trigger > 0.1
                 ? Shooter.TARGET_RPM
                 : 0.0;
 
         shooter.setTargetRPM(target);
 
+        shooter.setTargetRPM(target);
+
+        boolean dpadUp = gamepad1.dpad_up;
+        boolean dpadDown = gamepad1.dpad_down;
+
+        if (dpadUp && !previousDpadUp) {
+            shooter.moveServo(Shooter.SERVO_STEP);
+        }
+
+        if (dpadDown && !previousDpadDown) {
+            shooter.moveServo(-Shooter.SERVO_STEP);
+        }
+
+        previousDpadUp = dpadUp;
+        previousDpadDown = dpadDown;
+
         shooter.read();
         shooter.update();
         shooter.write();
 
-        // INTAKE
         intake.drive(
                 gamepad1.right_bumper,
                 gamepad1.left_bumper,
@@ -55,13 +73,10 @@ public class Osnova extends OpMode {
                 telemetry
         );
 
-        // ODOMETRY
         koleska.update();
 
-        // TURRET
         turretTeleOp.update(telemetry, gamepad1);
 
-        // MOVEMENT
         double forward = -gamepad1.left_stick_y;
         double strafe = gamepad1.left_stick_x;
         double turn = -gamepad1.right_stick_x;
@@ -77,13 +92,11 @@ public class Osnova extends OpMode {
             koleska.drive(forward, strafe, turn);
         }
 
-        // FLOWER
         if (gamepad1.xWasPressed()) {
             sostFlower = !sostFlower;
             flower.drive(sostFlower);
         }
 
-        // TELEMETRY
         telemetry.addData("X", koleska.getPose().x());
         telemetry.addData("Y", koleska.getPose().y());
         telemetry.addData("Heading",
@@ -93,6 +106,7 @@ public class Osnova extends OpMode {
         telemetry.addData("Shooter Target", shooter.getTargetRPM());
         telemetry.addData("Shooter Current", shooter.getCurrentRPM());
         telemetry.addData("Shooter Power", shooter.getPower());
+        telemetry.addData("Servo Position", shooter.getServoPosition());
 
         shooter.sendPanelsTelemetry();
 

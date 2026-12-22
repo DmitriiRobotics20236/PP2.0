@@ -9,6 +9,7 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.Range;
 
@@ -21,19 +22,23 @@ public class Shooter implements Subsystem {
     public static double TICKS_PER_REV = 28.0;
     public static double GEAR_RATIO = 87.0 / 43.0;
 
-    public static double kP = 0.00324;
+    public static double kP = 0.0025;
     public static double kS = 0.12;
-    public static double kV = 0.00028;
+    public static double kV = 0.000275;
 
     public static double MAX_RPM = 3200;
     public static double RAMP_RPM_PER_SEC = 2900;
+    public static double TARGET_RPM = 2300.0;
 
     public static double WRITE_THRESHOLD = 0.002;
 
-    public static double TARGET_RPM = 2400.0;
+    public static double SERVO_POSITION = 0.65;
+    public static double SERVO_STEP = 0.015;
 
     private DcMotorEx rawMotor;
     private CachingMotor motor;
+    private Servo axonServo;
+
     private VoltageSensor voltage;
     private TelemetryManager panels;
 
@@ -60,6 +65,9 @@ public class Shooter implements Subsystem {
 
         motor = new CachingMotor(rawMotor, WRITE_THRESHOLD);
 
+        axonServo = map.get(Servo.class, "servo1");
+        axonServo.setPosition(SERVO_POSITION);
+
         if (map.voltageSensor.iterator().hasNext()) {
             voltage = map.voltageSensor.iterator().next();
         }
@@ -83,6 +91,22 @@ public class Shooter implements Subsystem {
 
     public double getPower() {
         return power;
+    }
+
+    public void setServoPosition(double position) {
+        SERVO_POSITION = Range.clip(position, 0.0, 1.0);
+
+        if (axonServo != null) {
+            axonServo.setPosition(SERVO_POSITION);
+        }
+    }
+
+    public void moveServo(double step) {
+        setServoPosition(SERVO_POSITION + step);
+    }
+
+    public double getServoPosition() {
+        return SERVO_POSITION;
     }
 
     @Override
@@ -140,6 +164,12 @@ public class Shooter implements Subsystem {
             power = 0;
             targetRPM = 0;
         }
+
+        if (axonServo != null) {
+            axonServo.setPosition(
+                    Range.clip(SERVO_POSITION, 0.0, 1.0)
+            );
+        }
     }
 
     @Override
@@ -169,6 +199,7 @@ public class Shooter implements Subsystem {
         panels.addData("Shooter/Error RPM", error);
         panels.addData("Shooter/Motor Power", power);
         panels.addData("Shooter/Battery Voltage", battery);
+        panels.addData("Shooter/Servo Position", SERVO_POSITION);
 
         panels.update();
     }

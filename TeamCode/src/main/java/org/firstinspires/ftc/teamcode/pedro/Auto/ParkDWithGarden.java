@@ -9,13 +9,11 @@ import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 
 import com.pedropathing.api.PoseFactory;
 import com.pedropathing.follower.Follower;
-import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
-import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
@@ -23,7 +21,7 @@ import org.firstinspires.ftc.teamcode.pedro.Turels.TURRET;
 import org.firstinspires.ftc.teamcode.pedro.TeleOp.Flower;
 import org.firstinspires.ftc.teamcode.pedro.TeleOp.Intake;
 
-@Autonomous
+@Autonomous(name = "ParkDWithGarden")
 public class ParkDWithGarden extends OpMode {
 
     private Follower follower;
@@ -32,44 +30,43 @@ public class ParkDWithGarden extends OpMode {
     private Flower flower;
     private TURRET turret;
 
-    private Servo axonServo;
-
     private final ElapsedTime shootTimer = new ElapsedTime();
     private final ElapsedTime gardenTimer = new ElapsedTime();
     private final ElapsedTime flowerTimer = new ElapsedTime();
 
     private static final double SERVO_START_POSITION = 0.72;
+
     private static final double SHOOT_DELAY = 1.9;
     private static final double SHOOT_INTAKE_TIME = 2.4;
+
     private static final double GARDEN_TIMEOUT = 2.0;
     private static final double FLOWER_INTAKE_TIME = 1.5;
 
-    private boolean shootingStarted = false;
+    private boolean shootingStarted;
 
-    private boolean gardenStarted = false;
-    private boolean gardenFinished = false;
-    private boolean gardenWaiting = false;
-    private boolean secondShootingStarted = false;
+    private boolean gardenStarted;
+    private boolean gardenFinished;
+    private boolean gardenWaiting;
+    private boolean secondShootingStarted;
 
-    private boolean flowerStarted = false;
-    private boolean flowerLowered = false;
-    private boolean flowerWaiting = false;
-    private boolean flowerReturning = false;
+    private boolean flowerStarted;
+    private boolean flowerLowered;
+    private boolean flowerWaiting;
+    private boolean flowerReturning;
 
-    private boolean parkStarted = false;
-    private boolean parkFinished = false;
+    private boolean parkStarted;
+    private boolean parkFinished;
 
     private int shootingPhase = 1;
 
     private final PoseFactory p = PoseFactory.degrees();
 
     private final Pose startPose = p.of(56, 8, 90);
-    private final Pose shooterPose1 = p.of(56, 24, 90);
 
     private final Pose gardenPose1 = p.of(3, 20, -90);
     private final Pose gardenPose2 = p.of(3, 11, -90);
 
-    private final Pose shooterPose2 = p.of(56, 118, -90);
+    private final Pose shooterPose2 = p.of(56, 136, -90);
 
     private final Pose flowerPose1 = p.of(48, 120, 90);
     private final Pose flowerPose2 = p.of(48, 130, 90);
@@ -78,15 +75,11 @@ public class ParkDWithGarden extends OpMode {
 
     private final Pose gardenControlPose = p.of(31, 48, 45);
     private final Pose shooter2ControlPose = p.of(45, 122, 45);
-
-    private Path toShoot1() {
-        return line(startPose, shooterPose1)
-                .linear(startPose, shooterPose1);
-    }
+    private final Pose flowerControlPose = p.of(55, 116, 45);
 
     private Path toGarden1() {
-        return curve(shooterPose1, gardenControlPose, gardenPose1)
-                .linear(shooterPose1, gardenPose1);
+        return curve(startPose, gardenControlPose, gardenPose1)
+                .linear(startPose, gardenPose1);
     }
 
     private Path toGarden2() {
@@ -110,7 +103,7 @@ public class ParkDWithGarden extends OpMode {
     }
 
     private Path toShoot3() {
-        return line(flowerPose2, shooterPose2)
+        return curve(flowerPose2, flowerControlPose, shooterPose2)
                 .linear(flowerPose2, shooterPose2);
     }
 
@@ -119,18 +112,54 @@ public class ParkDWithGarden extends OpMode {
                 .linear(shooterPose2, parkPose);
     }
 
-    private Command autoRoutine() {
-        return sequential(
-                follow(follower, toShoot1())
-        );
+    private void startShooting() {
+        shootingStarted = true;
+        shootTimer.reset();
+    }
+
+    private void finishShooting() {
+        shootingStarted = false;
+
+        intake.setPower(0);
+        shooter.stop();
+
+        if (shootingPhase == 1) {
+
+            shootingPhase = 2;
+            gardenStarted = true;
+
+            schedule(sequential(
+                    follow(follower, toGarden1())
+            ));
+
+        } else if (shootingPhase == 2) {
+
+            shootingPhase = 3;
+            flowerStarted = true;
+
+            schedule(sequential(
+                    follow(follower, toFlower1())
+            ));
+
+        } else if (shootingPhase == 3) {
+
+            parkStarted = true;
+
+            schedule(sequential(
+                    follow(follower, toPark())
+            ));
+        }
     }
 
     @Override
     public void init() {
+
         Scheduler.reset();
 
         follower = Constants.create(hardwareMap);
         follower.setPose(startPose);
+
+        MainAutoShoot.SERVO_POSITION = SERVO_START_POSITION;
 
         shooter = new MainAutoShoot();
         shooter.init(hardwareMap);
@@ -143,14 +172,14 @@ public class ParkDWithGarden extends OpMode {
         turret = new TURRET(hardwareMap);
         turret.center();
 
-        axonServo = hardwareMap.get(Servo.class, "servo1");
-        axonServo.setPosition(SERVO_START_POSITION);
-
         intake.setPower(0);
     }
 
     @Override
     public void start() {
+
+        shootingPhase = 1;
+
         shootingStarted = false;
 
         gardenStarted = false;
@@ -166,50 +195,21 @@ public class ParkDWithGarden extends OpMode {
         parkStarted = false;
         parkFinished = false;
 
-        shootingPhase = 1;
-
         flower.drive(true);
         turret.center();
 
-        schedule(autoRoutine());
+        intake.setPower(0);
 
-        shootTimer.reset();
+        startShooting();
     }
 
     @Override
     public void loop() {
 
-        turret.center();
-
         follower.update();
         Scheduler.execute();
 
-        if (!shootingStarted
-                && shootingPhase == 1
-                && !gardenStarted
-                && follower.atParametricEnd()) {
-
-            shootingStarted = true;
-            shootTimer.reset();
-        }
-
-        if (!shootingStarted
-                && shootingPhase == 2
-                && secondShootingStarted
-                && follower.atParametricEnd()) {
-
-            shootingStarted = true;
-            shootTimer.reset();
-        }
-
-        if (!shootingStarted
-                && shootingPhase == 3
-                && flowerReturning
-                && follower.atParametricEnd()) {
-
-            shootingStarted = true;
-            shootTimer.reset();
-        }
+        turret.center();
 
         shooter.update(shootingStarted && !parkStarted);
 
@@ -223,38 +223,7 @@ public class ParkDWithGarden extends OpMode {
         if (shootingStarted
                 && shootTimer.seconds() >= SHOOT_DELAY + SHOOT_INTAKE_TIME) {
 
-            shootingStarted = false;
-            intake.setPower(0);
-
-            shooter.update(false);
-            shooter.stop();
-
-            if (shootingPhase == 1) {
-
-                shootingPhase = 2;
-                gardenStarted = true;
-
-                schedule(sequential(
-                        follow(follower, toGarden1())
-                ));
-
-            } else if (shootingPhase == 2) {
-
-                shootingPhase = 3;
-                flowerStarted = true;
-
-                schedule(sequential(
-                        follow(follower, toFlower1())
-                ));
-
-            } else if (shootingPhase == 3) {
-
-                parkStarted = true;
-
-                schedule(sequential(
-                        follow(follower, toPark())
-                ));
-            }
+            finishShooting();
         }
 
         if (gardenStarted
@@ -287,6 +256,15 @@ public class ParkDWithGarden extends OpMode {
             ));
         }
 
+        if (!shootingStarted
+                && shootingPhase == 2
+                && secondShootingStarted
+                && follower.atParametricEnd()) {
+
+            secondShootingStarted = false;
+            startShooting();
+        }
+
         if (flowerStarted
                 && !flowerLowered
                 && follower.atParametricEnd()) {
@@ -316,7 +294,6 @@ public class ParkDWithGarden extends OpMode {
             flowerWaiting = false;
 
             intake.setPower(0);
-
             flower.drive(true);
 
             flowerReturning = true;
@@ -326,11 +303,23 @@ public class ParkDWithGarden extends OpMode {
             ));
         }
 
+        if (!shootingStarted
+                && shootingPhase == 3
+                && flowerReturning
+                && follower.atParametricEnd()) {
+
+            flowerReturning = false;
+            startShooting();
+        }
+
         if (parkStarted
                 && !parkFinished
                 && follower.atParametricEnd()) {
 
             parkFinished = true;
+
+            intake.setPower(0);
+            shooter.stop();
         }
 
         telemetry.addData("X", follower.pose().x());
@@ -345,6 +334,10 @@ public class ParkDWithGarden extends OpMode {
 
         telemetry.addData("Shooting Phase", shootingPhase);
         telemetry.addData("Shooting Started", shootingStarted);
+
+        telemetry.addData("Shooter Target RPM", shooter.getTargetRPM());
+        telemetry.addData("Shooter Current RPM", shooter.getCurrentRPM());
+        telemetry.addData("Shooter Power", shooter.getPower());
 
         telemetry.addData("Garden Started", gardenStarted);
         telemetry.addData("Garden Finished", gardenFinished);
@@ -374,6 +367,7 @@ public class ParkDWithGarden extends OpMode {
 
         if (shooter != null) {
             shooter.stop();
+            shooter.setServoPosition(SERVO_START_POSITION);
         }
 
         if (intake != null) {
@@ -386,10 +380,6 @@ public class ParkDWithGarden extends OpMode {
 
         if (flower != null) {
             flower.drive(true);
-        }
-
-        if (axonServo != null) {
-            axonServo.setPosition(SERVO_START_POSITION);
         }
     }
 }

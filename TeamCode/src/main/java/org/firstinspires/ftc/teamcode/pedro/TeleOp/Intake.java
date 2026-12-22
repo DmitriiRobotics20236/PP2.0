@@ -73,7 +73,7 @@ public class Intake {
 
         if (currentRightTrigger) {
             motor.setPower(-1);
-//            motor2.setPower(-1);
+            motor2.setPower(-1);
             if (n == 0) {
                 prevTime = time1.seconds();
             }
