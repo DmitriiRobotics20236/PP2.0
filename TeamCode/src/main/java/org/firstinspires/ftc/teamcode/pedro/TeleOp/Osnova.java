@@ -1,10 +1,11 @@
-
 package org.firstinspires.ftc.teamcode.pedro.TeleOp;
 
+import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.pedro.Controllers.Subsystems.Shooter.Shooter;
+import org.firstinspires.ftc.teamcode.pedro.Turels.TurretTeleOp;
 
 @TeleOp(name = "RedOsnova")
 public class Osnova extends OpMode {
@@ -14,6 +15,11 @@ public class Osnova extends OpMode {
     private Koleska koleska;
     private Flower flower;
     private TurretTeleOp turretTeleOp;
+
+    // Начальная позиция робота
+    public static double START_X = 9;
+    public static double START_Y = 10;
+    public static double START_HEADING = 0;
 
     private boolean sostFlower = false;
 
@@ -27,11 +33,26 @@ public class Osnova extends OpMode {
         shooter.init(hardwareMap);
 
         intake = new Intake(hardwareMap);
+
         koleska = new Koleska(hardwareMap);
+
+        // ВАЖНО: задаём начальную позицию до начала движения
+        koleska.setStartPose(
+                new Pose(
+                        START_X,
+                        START_Y,
+                        Math.toRadians(START_HEADING)
+                )
+        );
+
         flower = new Flower(hardwareMap);
-        turretTeleOp = new TurretTeleOp(koleska, hardwareMap);
+
+        turretTeleOp = new TurretTeleOp(hardwareMap, koleska);
 
         telemetry.addLine("Robot initialized");
+        telemetry.addData("Start X", START_X);
+        telemetry.addData("Start Y", START_Y);
+        telemetry.addData("Start Heading", START_HEADING);
         telemetry.update();
     }
 
@@ -41,8 +62,6 @@ public class Osnova extends OpMode {
         double target = gamepad1.right_trigger > 0.1
                 ? Shooter.TARGET_RPM
                 : 0.0;
-
-        shooter.setTargetRPM(target);
 
         shooter.setTargetRPM(target);
 
@@ -72,9 +91,9 @@ public class Osnova extends OpMode {
                 telemetry
         );
 
+        // Обновляем локализацию
         koleska.update();
-
-        turretTeleOp.update(telemetry, gamepad1);
+        turretTeleOp.update(gamepad1.y, telemetry);
 
         double forward = -gamepad1.left_stick_y;
         double strafe = gamepad1.left_stick_x;
@@ -98,8 +117,11 @@ public class Osnova extends OpMode {
 
         telemetry.addData("X", koleska.getPose().x());
         telemetry.addData("Y", koleska.getPose().y());
-        telemetry.addData("Heading",
-                Math.toDegrees(koleska.getPose().heading()));
+
+        telemetry.addData(
+                "Heading",
+                Math.toDegrees(koleska.getPose().heading())
+        );
 
         telemetry.addData("Flower", sostFlower);
         telemetry.addData("Shooter Target", shooter.getTargetRPM());
@@ -107,7 +129,7 @@ public class Osnova extends OpMode {
         telemetry.addData("Shooter Power", shooter.getPower());
         telemetry.addData("Servo Position", shooter.getServoPosition());
 
-        shooter.sendPanelsTelemetry();
+        shooter.sendPanelsTelemetry(telemetry);
 
         telemetry.update();
     }
@@ -118,6 +140,5 @@ public class Osnova extends OpMode {
         shooter.stop();
         intake.setPower(0);
         koleska.Stop();
-        turretTeleOp.stop();
     }
 }

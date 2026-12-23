@@ -13,11 +13,12 @@ import com.pedropathing.ivy.Scheduler;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
-import org.firstinspires.ftc.teamcode.pedro.Turels.TURRET;
+//import org.firstinspires.ftc.teamcode.pedro.Turels.TURRET;
 import org.firstinspires.ftc.teamcode.pedro.TeleOp.Flower;
 import org.firstinspires.ftc.teamcode.pedro.TeleOp.Intake;
 
@@ -28,7 +29,7 @@ public class ParkDWithGarden extends OpMode {
     private MainAutoShoot shooter;
     private Intake intake;
     private Flower flower;
-    private TURRET turret;
+  //  private TR turret;
 
     private final ElapsedTime shootTimer = new ElapsedTime();
     private final ElapsedTime gardenTimer = new ElapsedTime();
@@ -169,8 +170,8 @@ public class ParkDWithGarden extends OpMode {
         flower = new Flower(hardwareMap);
         flower.drive(true);
 
-        turret = new TURRET(hardwareMap);
-        turret.center();
+      //  turret = new TURRET(hardwareMap);
+    //    turret.center();
 
         intake.setPower(0);
     }
@@ -196,7 +197,7 @@ public class ParkDWithGarden extends OpMode {
         parkFinished = false;
 
         flower.drive(true);
-        turret.center();
+    //    turret.center();
 
         intake.setPower(0);
 
@@ -209,7 +210,7 @@ public class ParkDWithGarden extends OpMode {
         follower.update();
         Scheduler.execute();
 
-        turret.center();
+     //   turret.center();
 
         shooter.update(shootingStarted && !parkStarted);
 
@@ -374,9 +375,9 @@ public class ParkDWithGarden extends OpMode {
             intake.setPower(0);
         }
 
-        if (turret != null) {
-            turret.stop();
-        }
+    //    if (turret != null) {
+      //      turret.stop();
+      //  }
 
         if (flower != null) {
             flower.drive(true);

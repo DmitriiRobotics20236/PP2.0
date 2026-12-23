@@ -1,4 +1,3 @@
-
 package org.firstinspires.ftc.teamcode.pedro.TeleOp;
 
 import com.pedropathing.follower.Follower;
@@ -10,7 +9,9 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 public class Koleska {
+
     DcMotor fl, bl, fr, br;
+
     private final Follower follower;
 
     public Koleska(HardwareMap hardwareMap) {
@@ -38,15 +39,22 @@ public class Koleska {
         follower = Constants.create(hardwareMap);
     }
 
-    public void drive(double forward, double strare, double turn) {
+    // Установка начальной позиции
+    public void setStartPose(Pose pose) {
+        follower.setPose(pose);
+    }
 
-        double flPower = forward + strare - turn;
-        double blPower = forward - strare - turn;
-        double brPower = forward + strare + turn;
-        double frPower = forward - strare + turn;
+    public void drive(double forward, double strafe, double turn) {
 
-        double maxPower = Math.max(Math.max(Math.abs(flPower), Math.abs(blPower)),
-                Math.max(Math.abs(brPower), Math.abs(frPower)));
+        double flPower = forward + strafe - turn;
+        double blPower = forward - strafe - turn;
+        double brPower = forward + strafe + turn;
+        double frPower = forward - strafe + turn;
+
+        double maxPower = Math.max(
+                Math.max(Math.abs(flPower), Math.abs(blPower)),
+                Math.max(Math.abs(brPower), Math.abs(frPower))
+        );
 
         if (maxPower > 1) {
             flPower /= maxPower;
@@ -67,10 +75,6 @@ public class Koleska {
 
     public Pose getPose() {
         return follower.pose();
-    }
-
-    public void setStartPose(Pose pose) {
-        follower.setPose(pose);
     }
 
     public void Stop() {
