@@ -1,43 +1,47 @@
+
 package org.firstinspires.ftc.teamcode.pedro.Turels;
 
-import com.qualcomm.robotcore.eventloop.opmode.OpMode;
-import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.pedropathing.math.Pose;
+import com.qualcomm.robotcore.hardware.HardwareMap;
 
-import org.firstinspires.ftc.teamcode.pedroPathing.follower.Follower;
-import org.firstinspires.ftc.teamcode.pedroPathing.localization.Pose;
+import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.pedro.TeleOp.Koleska;
 
-@TeleOp(name = "Turret TeleOp")
-public class TurretTeleOp extends OpMode {
+public class TurretTeleOp {
 
-    private Follower follower;
-    private TURRET turret;
+    private final TR turret;
+    private final Koleska koleska;
 
-    private boolean previousY = false;
+    public TurretTeleOp(
+            HardwareMap hardwareMap,
+            Koleska koleska
+    ) {
 
-    @Override
-    public void init() {
-
-        follower = new Follower(hardwareMap);
-
-        turret = new TURRET(hardwareMap);
-
-        // Установи здесь свою стартовую позу
-        follower.setStartingPose(new Pose(13, 92, Math.toRadians(90)));
+        this.koleska = koleska;
+        turret = new TR(hardwareMap);
     }
 
-    @Override
-    public void loop() {
+    public void update(
+            boolean yButton,
+            Telemetry telemetry
+    ) {
 
-        follower.update();
+        Pose pose = koleska.getPose();
 
-        boolean currentY = gamepad1.y;
+        turret.update(pose, yButton);
 
-        if (currentY && !previousY) {
-            turret.toggleCenter();
-        }
+        turret.debug(telemetry);
+    }
 
-        previousY = currentY;
+    public boolean ready() {
+        return turret.ready();
+    }
 
-        turret.update(follower.getPose());
+    public TR getTurret() {
+        return turret;
+    }
+
+    public void stop() {
+        turret.stop();
     }
 }
